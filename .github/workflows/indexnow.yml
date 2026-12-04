@@ -1,0 +1,54 @@
+name: Notify search engines of public articles
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'index.html'
+      - 'sitemap.xml'
+      - 'rss.xml'
+      - '*.html'
+      - 'f79b7fcc2b2e162a25de43b7045019b2.txt'
+      - '.github/workflows/indexnow.yml'
+  workflow_dispatch:
+permissions: {}
+concurrency:
+  group: public-search-discovery
+  cancel-in-progress: true
+jobs:
+  notify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    steps:
+      - name: Wait for public website and submit its sitemap URLs
+        env:
+          SITE: https://peptide-science-clinical-research.onrender.com
+          PUBLIC_KEY: f79b7fcc2b2e162a25de43b7045019b2
+        run: |
+          set -euo pipefail
+          ready=0
+          for attempt in {1..12}; do
+            if [[ "$(curl -fsS --max-time 20 "$SITE/$PUBLIC_KEY.txt" || true)" == "$PUBLIC_KEY" ]] && curl -fsS --max-time 20 "$SITE/sitemap.xml" -o /tmp/public-sitemap.xml; then
+              if grep -q 'how-to-read-clinical-trials.html' /tmp/public-sitemap.xml; then
+                ready=1
+                break
+              fi
+            fi
+            sleep 20
+          done
+          if [[ "$ready" != 1 ]]; then
+            echo "Published site has not updated yet; no indexing request sent."
+            exit 1
+          fi
+          python - <<'PY'
+          import json, os, urllib.parse, urllib.request, xml.etree.ElementTree as ET
+          site = os.environ["SITE"]
+          key = os.environ["PUBLIC_KEY"]
+          root = ET.parse("/tmp/public-sitemap.xml").getroot()
+          urls = [x.text for x in root.findall(".//{http://www.sitemaps.org/schemas/sitemap/0.9}loc") if x.text and x.text.startswith(site + "/")]
+          if not urls:
+              raise SystemExit("No public URLs found")
+          payload = {"host": urllib.parse.urlparse(site).hostname, "key": key, "keyLocation": site + "/" + key + ".txt", "urlList": urls}
+          request = urllib.request.Request("https://api.indexnow.org/indexnow", data=json.dumps(payload).encode(), headers={"Content-Type": "application/json; charset=utf-8"}, method="POST")
+          with urllib.request.urlopen(request, timeout=30) as response:
+              print(f"IndexNow accepted {len(urls)} URL notifications (HTTP {response.status}); indexing is not guaranteed.")
+          PY
