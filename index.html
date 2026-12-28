@@ -104,9 +104,14 @@ let last=0;
 async function json(url){const ctl=new AbortController();const timer=setTimeout(()=>ctl.abort(),16000);try{const result=await fetch(url,{signal:ctl.signal,credentials:'omit',referrerPolicy:'no-referrer'});if(result.status===404)return null;if(!result.ok)throw new Error('Source returned '+result.status);const data=await result.json();if(data?.error)throw new Error('Source error');return data;}finally{clearTimeout(timer);}}
 async function ncbi(endpoint,params){const delay=Math.max(0,450-(Date.now()-last));if(delay)await new Promise(r=>setTimeout(r,delay));last=Date.now();const p=new URLSearchParams({...params,retmode:'json',tool:'PSCR_encyclopedia',email:'clinicalresearchpeptidescience@gmail.com'});return json(base+endpoint+'.fcgi?'+p);}
 async function mesh(q){
- const s=await ncbi('esearch',{db:'mesh',term:q,retmax:'25'});const ids=s?.esearchresult?.idlist||[];if(!ids.length)return {items:[],count:Number(s?.esearchresult?.count||0)};
+ // Exact descriptor lookups first, so a broad related-term search cannot hide the requested term.
+ const term=q.replace(/["\\]/g,' ').trim();
+ let s=await ncbi('esearch',{db:'mesh',term:'"'+term+'"[MeSH Terms]',retmax:'25'});
+ let mode='exact heading';
+ if(!s?.esearchresult?.idlist?.length){s=await ncbi('esearch',{db:'mesh',term:q,retmax:'25'});mode='broader search';}
+ const ids=s?.esearchresult?.idlist||[];if(!ids.length)return {items:[],count:Number(s?.esearchresult?.count||0),mode};
  const r=await ncbi('esummary',{db:'mesh',id:ids.join(',')});if(!r?.result)throw new Error('Missing source data');
- return {count:Number(s.esearchresult.count),items:r.result.uids.map(uid=>{const v=r.result[uid];return {title:v.ds_meshterms?.[0],aliases:v.ds_meshterms?.slice(1)||[],definition:v.ds_scopenote||'',id:v.ds_meshui,uid,type:v.ds_recordtype,group:'Live National Library of Medicine · MeSH'};}).filter(x=>x.title&&x.id)};
+ return {count:Number(s.esearchresult.count),mode,items:r.result.uids.map(uid=>{const v=r.result[uid];return {title:v.ds_meshterms?.[0],aliases:v.ds_meshterms?.slice(1)||[],definition:v.ds_scopenote||'',id:v.ds_meshui,uid,type:v.ds_recordtype,group:'Live National Library of Medicine · MeSH'};}).filter(x=>x.title&&x.id)};
 }
 async function pubchem(q){
  const d=await json('https://pubchem.ncbi.nlm.nih.gov/rest/pug/compound/name/'+encodeURIComponent(q)+'/description/JSON');
@@ -129,7 +134,7 @@ form.addEventListener('submit',async e=>{
  if(!result){const [m,p]=await Promise.allSettled([mesh(q),pubchem(q)]); result={mesh:m.status==='fulfilled'?m.value:null,compounds:p.status==='fulfilled'?p.value:null};if(result.mesh&&result.compounds)cache.set(q.toLowerCase(),result);}
  if(mine!==token)return;
  remote.replaceChildren(el('h3','Live NIH reference results'));
- status.textContent=(result.mesh?result.mesh.count.toLocaleString()+' MeSH matches, up to 25 shown':'MeSH temporarily unavailable')+' · '+(result.compounds?result.compounds.length+' PubChem identity records':'PubChem temporarily unavailable');
+ status.textContent=(result.mesh?result.mesh.count.toLocaleString()+' MeSH matches ('+result.mesh.mode+'), up to 25 shown':'MeSH temporarily unavailable')+' · '+(result.compounds?result.compounds.length+' PubChem identity records':'PubChem temporarily unavailable');
  if(result.mesh?.items?.length){const records=result.mesh.items.sort((a,b)=>rank(b,norm(q))-rank(a,norm(q)));for(const x of records)remote.append(noteCard(x));remote.querySelector('details').open=true;}
  if(result.compounds?.length)for(const x of result.compounds)remote.append(noteCard(x));
  if(!result.mesh?.items?.length&&!result.compounds?.length)remote.append(el('p','No matching record was retrieved. Try an alternative name or use the official sources below. Absence from these databases does not establish safety or approval.','muted'));
