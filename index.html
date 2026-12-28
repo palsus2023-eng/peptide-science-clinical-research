@@ -126,8 +126,8 @@ const layRows=[
 ['Collagen peptides|Hydrolyzed collagen','Collagen is a protein that helps give tissues such as skin, tendons and bones structure. Collagen peptides are smaller pieces made by breaking that protein down. Research on one supplement does not apply automatically to every supplement.'],
 ['Melanotan II|Melanotan 2','Melanotan II is a lab-made peptide that affects pigment-related hormone signals. It is not an approved tanning treatment in the United States; safety concerns have been reported.'],
 ['KPV','KPV is a small peptide made of three amino acids and derived from part of a natural hormone. Scientists study its biological effects. Established medical benefits of taking it have not been demonstrated.'],
-['Pharmacokinetics|PK','Pharmacokinetics means what the body does to a medicine. Researchers look at how it gets into the bloodstream, moves through the body, is broken down and leaves the body.'],
-['Pharmacodynamics|PD','Pharmacodynamics means what a medicine does to the body. Researchers study the body’s response and how the amount of medicine present affects that response.'],
+['Pharmacokinetics','Pharmacokinetics means what the body does to a medicine. Researchers look at how it gets into the bloodstream, moves through the body, is broken down and leaves the body.'],
+['Pharmacodynamics','Pharmacodynamics means what a medicine does to the body. Researchers study the body’s response and how the amount of medicine present affects that response.'],
 ['Bioavailability|Biological availability','Bioavailability describes how much of a medicine can reach the part of the body where it needs to act, and how quickly it becomes available. The way a product is taken affects this.'],
 ['Half-life','Half-life is the time it takes for the amount or concentration of a substance being measured to fall by half. It does not, by itself, tell you when to take a medicine.'],
 ['Immunogenicity','Immunogenicity is the ability of something to trigger the immune system. For a peptide medicine, this can include the body making antibodies against the medicine, which may affect safety or treatment response.'],
@@ -212,6 +212,111 @@ const termsEasy=[
  ['neoplasms','abnormal growths of tissue'],
  ['cell differentiation','the process of cells becoming specialized']
 ];
+// Conservative vocabulary rewrites for source definitions without a patient dictionary match.
+// A rewrite is never used as a medical indication; the original text remains available.
+const easyRewrites=[
+ ['COMPLEMENT C1Q-related protein','protein related to a part of the immune system called complement C1q'],
+ ['the most abundant gene product secreted by','the most abundant molecule released by'],
+ ['FAT CELLS of the white ADIPOSE TISSUE','fat cells in white body fat'],
+ ['white ADIPOSE TISSUE','white body fat'],
+ ['FAT CELLS','fat cells'],
+ ['ADIPOSE TISSUE','body fat'],
+ ['modulates several physiological processes','helps regulate several body processes'],
+ ['metabolism of GLUCOSE and FATTY ACIDS','how the body handles blood sugar and fat molecules'],
+ ['Decreased plasma','Lower blood'],
+ ['elevated plasma','higher blood'],
+ ['are associated with','have been linked with (not necessarily caused by)'],
+ ['is associated with','has been linked with (not necessarily caused by)'],
+ ['TYPE 2 DIABETES MELLITUS','type 2 diabetes'],
+ ['TYPE 1 DIABETES MELLITUS','type 1 diabetes'],
+ ['INSULIN RESISTANCE','the body responding less well to insulin'],
+ ['ATHEROSCLEROSIS','fatty plaque buildup in the arteries'],
+ ['ADIPOCYTES','fat cells'],
+ ['ADIPOCYTE','fat cell'],
+ ['GLYCOGENOLYSIS','breakdown of stored sugar'],
+ ['GLUCONEOGENESIS','production of new blood sugar'],
+ ['LIPOLYSIS','breakdown of stored fat'],
+ ['GLYCEMIC CONTROL','blood sugar control'],
+ ['GLYCEMIA','blood sugar level'],
+ ['HYPOGLYCEMIA','low blood sugar'],
+ ['HYPERGLYCEMIA','high blood sugar'],
+ ['HYPERTENSION','high blood pressure'],
+ ['CARDIOVASCULAR DISEASES','diseases of the heart and blood vessels'],
+ ['CARDIOVASCULAR','heart and blood vessel'],
+ ['MYOCARDIAL INFARCTION','heart attack'],
+ ['RENAL','kidney-related'],
+ ['HEPATIC','liver-related'],
+ ['NEOPLASMS','abnormal tissue growths'],
+ ['FIBROSIS','buildup of scar-like tissue'],
+ ['SARCOPENIA','loss of muscle mass and strength'],
+ ['MUSCLE ATROPHY','loss of muscle size'],
+ ['IMMUNOGENICITY','ability to trigger an immune response'],
+ ['AUTOINFLAMMATORY','involving abnormal inflammation'],
+ ['NEUROTRANSMITTER','chemical messenger used by nerve cells'],
+ ['NEUROPEPTIDE','a short chain of amino acids that acts as a signal in the nervous system'],
+ ['TRIPEPTIDE','small chain of three amino acids'],
+ ['DIPEPTIDE','small chain of two amino acids'],
+ ['TETRAPEPTIDE','small chain of four amino acids'],
+ ['PENTAPEPTIDE','small chain of five amino acids'],
+ ['HEPTAPEPTIDE','small chain of seven amino acids'],
+ ['OLIGOPEPTIDE','short chain of amino acids'],
+ ['POLYPEPTIDE','chain of amino acids'],
+ ['PROTEOLYSIS','breakdown of proteins'],
+ ['HYDROLYSIS','breakdown of a chemical bond using water'],
+ ['CONJUGATES TO','chemically attaches to'],
+ ['EXCRETION','removal from the body'],
+ ['COFACTOR','helper molecule'],
+ ['CYTOSKELETON','internal support structure of a cell'],
+ ['CELL DIFFERENTIATION','the process by which cells become specialized'],
+ ['POLYMERIZATION','joining small molecules into a chain'],
+ ['MITOCHONDRIA','structures inside cells that help produce energy'],
+ ['APOPTOSIS','controlled cell death'],
+ ['IN VITRO','in laboratory experiments outside a living organism'],
+ ['IN VIVO','within a living organism'],
+ ['PRECLINICAL','research before studies in people'],
+ ['INTRAVENOUS','into a vein'],
+ ['SUBCUTANEOUS','under the skin'],
+ ['ENDOGENOUS','made inside the body'],
+ ['EXOGENOUS','coming from outside the body'],
+ ['SECRETED BY','released by'],
+ ['SECRETION','release'],
+ ['BIOSYNTHESIS','production by living cells'],
+ ['PHARMACOKINETICS','how the body handles a substance over time'],
+ ['PHARMACODYNAMICS','how a substance affects the body'],
+ ['BIOAVAILABILITY','how much of a substance becomes available to act'],
+ ['THERAPEUTIC EFFICACY','how well a treatment works under studied conditions'],
+ ['ADVERSE REACTIONS','unwanted or harmful effects'],
+ ['ADVERSE EVENTS','unwanted health events'],
+ ['NEUROLOGICAL','related to the nervous system'],
+ ['PHYSIOLOGICAL','related to how the body works'],
+ ['MODULATES','helps regulate'],
+ ['METABOLISM','chemical processes in the body'],
+ ['GLUCOSE','blood sugar'],
+ ['FATTY ACIDS','fat molecules'],
+ ['PLASMA','the liquid part of blood'],
+ ['ANTAGONIST','substance that blocks or limits a receptor signal'],
+ ['AGONIST','substance that activates a receptor signal'],
+ ['PEPTIDE','short chain of amino acids'],
+ ['HORMONE','chemical messenger'],
+ ['ENZYMES','proteins that help chemical reactions occur'],
+ ['CATABOLISM','breakdown of substances in the body'],
+ ['ANABOLISM','building substances in the body']
+];
+function simplifySource(x){
+ if(!(x.id||x.type==='chemical ontology'||x.type==='protein record')||!x.definition)return null;
+ let text=x.definition,changes=0;
+ // Keep named acronyms and precise technical labels unless covered by a deliberate substitution.
+ const escape=t=>t.replace(/[.*+?^${}()|[\]\\]/g,'\\$&');
+ const rule=new RegExp('\\b('+easyRewrites.map(([a])=>escape(a)).sort((a,b)=>b.length-a.length).join('|')+')\\b','gi');
+ const map=new Map(easyRewrites.map(([a,b])=>[a.toLowerCase(),b]));
+ text=text.replace(rule,m=>{changes++;return map.get(m.toLowerCase())||m;});
+ // Preserve quantities, with the abbreviation expanded.
+ text=text.replace(/(\d+(?:\.\d+)?)[ -]*kDa\b/gi,(m,n)=>{changes++;return n+' kilodalton (a measure of molecular mass)';});
+ // Readability improvement: turn controlled-vocabulary ALL-CAPS terms into normal words, except short acronyms.
+ text=text.replace(/\b[A-Z]{5,}\b/g,m=>m.toLowerCase());
+ text=text.replace(/(^|[.!?]\s+)([a-z])/g,(m,a,b)=>a+b.toUpperCase());
+ return changes?text:null;
+}
 function sourceURL(x){return x.id?'https://www.ncbi.nlm.nih.gov/mesh/'+encodeURIComponent(x.uid):x.source;}
 function plainNames(x){return [...new Set([x.title,...(x.aliases||[])].filter(a=>typeof a==='string'&&a.length>1&&a.length<=110))];}
 async function nciPlain(name){
@@ -243,7 +348,7 @@ function addPlainButton(card,x){
   const topics=await medlineTopics(names);pane.replaceChildren(title);
   if(nci){pane.append(el('p',nci.text));pane.append(el('p','Source: National Cancer Institute, Dictionary of Cancer Terms (patient edition).','ency-small muted'));addRef('NCI original definition: '+nci.title,nci.url);}
   else if(topics.length){pane.append(el('p','No exact patient-dictionary definition was found. These related consumer-health topics may help:','muted'));for(const t of topics){pane.append(el('h5',t.t),el('p',t.d));addRef('Source: MedlinePlus, National Library of Medicine',t.u);}}
-  else {pane.append(el('p','A verified patient-friendly entry is not available for this exact term. Here is help reading the scientific source, without guessing at medical effects.','muted'));}
+  else {const simple=simplifySource(x);if(simple){pane.append(el('p','Simplified reading of the scientific source:'),el('p',simple),el('p','Technical wording has been replaced with common-language equivalents where possible. This is an automated vocabulary aid, not a medically reviewed summary; the source note remains authoritative.','muted ency-small'));}else pane.append(el('p','A verified patient-friendly entry is not available for this exact term. Here is help reading the scientific source, without guessing at medical effects.','muted'));}
   const txt=(x.title+' '+(x.definition||'')).toLowerCase();
   const glossary=termsEasy.filter(([term])=>new RegExp('(^|[^a-z])'+term.replace(/[.*+?^${}()|[\]\\]/g,'\\$&')+'([^a-z]|$)','i').test(txt)).slice(0,10);
   if(glossary.length){pane.append(el('h5','Technical words explained'));const list=el('dl',undefined,'ency-jargon');for(const [t,d] of glossary){list.append(el('dt',t),el('dd',d));}pane.append(list);}
